@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}登录 - 续火花助手{% endblock %}
+{% block content %}
+<div class="auth-card">
+  <h1>🔥 续火花助手</h1>
+  <form id="login-form" class="form">
+    <label>用户名</label>
+    <input type="text" id="username" required>
+    <label>密码</label>
+    <input type="password" id="password" required>
+    <button type="submit" class="btn primary">登录</button>
+  </form>
+  <div id="msg" class="msg"></div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+document.getElementById('login-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const u = document.getElementById('username');
+  const p = document.getElementById('password');
+  const data = await api('/api/login', {method: 'POST', body: JSON.stringify({username: u.value, password: p.value})});
+  showMsg('msg', data.msg, data.ok);
+  if (data.ok) setTimeout(() => location.href = '/', 500);
+});
+</script>
+{% endblock %}

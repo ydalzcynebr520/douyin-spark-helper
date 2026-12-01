@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block title %}控制台 - 续火花助手{% endblock %}
+{% block content %}
+<h1>控制台</h1>
+<div class="stat-cards">
+  <div class="card"><div class="stat-label">运行时长</div><div class="stat-value" id="st-uptime">-</div></div>
+  <div class="card"><div class="stat-label">调度器</div><div class="stat-value" id="st-sched">-</div><div class="stat-sub" id="st-next">-</div></div>
+  <div class="card"><div class="stat-label">执行中任务</div><div class="stat-value" id="st-active">0</div></div>
+  <div class="card"><div class="stat-label">启用账号</div><div class="stat-value" id="st-accounts">-</div></div>
+</div>
+
+<div class="toolbar">
+  <button class="btn primary" onclick="runAll()">立即执行全部账号</button>
+  <button class="btn" onclick="refreshStatus()">刷新状态</button>
+  <span id="msg" class="msg-inline"></span>
+</div>
+
+<h2>账号状态</h2>
+<div class="account-cards" id="account-cards"></div>
+
+<h2>最近运行</h2>
+<table class="table" id="runs-table">
+  <thead><tr><th>开始时间</th><th>账号</th><th>原因</th><th>状态</th><th>汇总</th></tr></thead>
+  <tbody></tbody>
+</table>
+
+<h2>实时日志</h2>
+<div class="log-console" id="log-console"></div>
+{% endblock %}
+{% block scripts %}
+<script>
+let wsLog = 0, accNames = {};
+async function refreshStatus(){
+  const d = await api('/api/status');
+  if(!d.ok) return;
+  accNames = {};
+  (d.accounts||[]).forEach(a=>{ accNames[a.id]=accLabel(a); });
+  document.getElementById('st-uptime').textContent = fmtDur(d.uptime_sec);
+  document.getElementById('st-sched').textContent = d.scheduler.enabled ? '运行中' : '已关闭';
+  document.getElementById('st-next').textContent = d.scheduler.next ? ('下次检查: ' + d.scheduler.next) : '';
+  document.getElementById('st-active').textContent = d.active_runs.length;
+  const enabled = d.accounts.filter(a=>a.enabled).length;
+  document.getElementById('st-accounts').textContent = enabled + '/' + d.accounts.length;
+  renderAccounts(d.accounts);
+  renderRuns(d.recent_runs);
+}
+function renderAccounts(list){
+  const box = document.getElementById('account-cards');
+  box.innerHTML = list.map(a => `
+    <div class="card acc-card">
+      <div class="acc-head"><b>${esc(accLabel(a))}</b><span class="badge st-${esc(a.status)}">${esc(a.status)}</span></div>
+      <div class="acc-row">状态：${esc(a.status_msg || '-')}</div>
+      <div class="acc-row">今日已发：<b>${a.today_sent}</b> 条</div>
+      <div class="acc-row">上次执行：${esc(a.last_run_at || '-')} <span class="muted">${esc(a.last_run_status || '')}</span></div>
+      <a class="btn small" href="/account/${a.douyin_id || a.id}">详情</a>
+    </div>`).join('');
+}
+function renderRuns(runs){
+  const tb = document.querySelector('#runs-table tbody');
+  tb.innerHTML = runs.map(r => {
+    let sum = '';
+    try { const s = JSON.parse(r.summary||'{}'); sum = `成功${s.success||0}/跳过${s.skip||0}/失败${s.fail||0}`; } catch(e){}
+    const label = r.account_id && accNames[r.account_id] ? accNames[r.account_id] : (r.account_id ? r.account_id : '全部');
+    return `<tr><td>${esc(r.started_at)}</td><td>${esc(label)}</td><td>${esc(r.reason)}</td><td>${esc(r.status)}</td><td>${sum}</td></tr>`;
+  }).join('');
+}
+function fmtDur(sec){
+  if(sec==null) return '-';
+  const d=Math.floor(sec/86400), h=Math.floor(sec%86400/3600), m=Math.floor(sec%3600/60), s=sec%60;
+  return `${d}天${h}时${m}分${s}秒`;
+}
+async function runAll(){
+  const d = await api('/api/run-all', {method:'POST'});
+  showMsg('msg', d.msg, d.ok);
+}
+function appendLog(e){
+  const box = document.getElementById('log-console');
+  const line = document.createElement('div');
+  line.className = 'log-line lv-' + esc(e.level);
+  const acc = e.account && accNames[e.account] ? accNames[e.account] : (e.account || '-');
+  line.textContent = `[${e.ts}] [${e.level}] [${acc}] ${e.msg}`;
+  box.appendChild(line);
+  while(box.children.length > 800) box.removeChild(box.firstChild);
+  box.scrollTop = box.scrollHeight;
+}
+function connectLogWs(){
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  const ws = new WebSocket(`${proto}://${location.host}/ws/logs`);
+  ws.onmessage = (ev) => {
+    const d = JSON.parse(ev.data);
+    if(d.type === 'logs') d.logs.forEach(appendLog);
+  };
+  ws.onclose = () => setTimeout(connectLogWs, 2000);
+}
+refreshStatus();
+setInterval(refreshStatus, 5000);
+connectLogWs();
+</script>
+{% endblock %}

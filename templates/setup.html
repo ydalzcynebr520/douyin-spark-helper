@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}首次设置 - 续火花助手{% endblock %}
+{% block content %}
+<div class="auth-card">
+  <h1>🔥 首次设置管理员</h1>
+  <p class="muted">这是第一次使用，请创建管理员账号（之后登录都需要它）。</p>
+  <form id="setup-form" class="form">
+    <label>用户名</label>
+    <input type="text" id="username" required minlength="2" placeholder="至少 2 位">
+    <label>密码</label>
+    <input type="password" id="password" required minlength="6" placeholder="至少 6 位">
+    <label>确认密码</label>
+    <input type="password" id="confirm_pwd" required minlength="6">
+    <button type="submit" class="btn primary">创建管理员</button>
+  </form>
+  <div id="msg" class="msg"></div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+document.getElementById('setup-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const u = document.getElementById('username');
+  const p = document.getElementById('password');
+  const c = document.getElementById('confirm_pwd');
+  const body = {username: u.value, password: p.value, confirm: c.value};
+  const data = await api('/api/setup', {method: 'POST', body: JSON.stringify(body)});
+  showMsg('msg', data.msg, data.ok);
+  if (data.ok) setTimeout(() => location.href = '/login', 800);
+});
+</script>
+{% endblock %}
