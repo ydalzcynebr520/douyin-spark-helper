@@ -251,7 +251,6 @@ douyin-spark-helper/
 - [Playwright](https://playwright.dev/python/)：Edge 自动化、登录态与页面操作。
 - [APScheduler](https://apscheduler.readthedocs.io/)：定时调度。
 - [Jinja2](https://jinja.palletsprojects.com/)：页面模板。
-- 感谢 [SparkFlow](https://github.com/cosinXx/DouyinAuto-SparkFlow) 的界面与文档风格参考。
 
 ---
 
