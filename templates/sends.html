@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}发送明细 - 续火花助手{% endblock %}
+{% block content %}
+<h1>发送明细</h1>
+<div class="toolbar">
+  <label>日期</label><input type="date" id="f-date">
+  <label>账号</label><select id="f-account"><option value="0">全部</option></select>
+  <label>状态</label>
+  <select id="f-status"><option value="">全部</option><option value="success">成功</option><option value="skip">跳过</option><option value="fail">失败</option></select>
+  <button class="btn" onclick="loadSends(1)">查询</button>
+  <button class="btn" onclick="exportCsv()">导出 CSV</button>
+</div>
+
+<h2>各账号完成情况</h2>
+<div class="account-cards" id="summary-cards"></div>
+
+<table class="table">
+  <thead><tr><th>时间</th><th>账号</th><th>好友</th><th>类型</th><th>状态</th><th>内容</th><th>错误</th></tr></thead>
+  <tbody id="sends-tbody"></tbody>
+</table>
+<div class="pager" id="pager"></div>
+{% endblock %}
+{% block scripts %}
+<script>
+let accNames = {}, pageSize = 50;
+async function loadSends(page){
+  const p = new URLSearchParams({page, page_size: pageSize});
+  const date=document.getElementById('f-date').value, acc=document.getElementById('f-account').value, st=document.getElementById('f-status').value;
+  if(date) p.set('date', date);
+  if(acc && acc!=='0') p.set('account_id', acc);
+  if(st) p.set('status', st);
+  const d = await api('/api/sends?'+p.toString());
+  if(!d.ok) return;
+  accNames = d.accounts || {};
+  document.getElementById('sends-tbody').innerHTML = d.rows.map(r=>`
+    <tr>
+      <td>${esc(r.sent_at)}</td>
+      <td>${esc(accNames[r.account_id] || r.account_id)}</td>
+      <td>${esc(r.friend_name)}</td>
+      <td>${esc(r.type)}</td>
+      <td><span class="badge st-${esc(r.status)}">${esc(r.status)}</span></td>
+      <td>${esc(r.message)}</td>
+      <td class="muted">${esc(r.error)}</td>
+    </tr>`).join('') || '<tr><td colspan="7" class="muted">无记录</td></tr>';
+  const cards = document.getElementById('summary-cards');
+  cards.innerHTML = d.summary.map(s=>`
+    <div class="card sum-card">
+      <b>${esc(accNames[s.account_id] || s.account_id)}</b>
+      <div>成功 <span class="ok">${s.success||0}</span> / 跳过 <span class="muted">${s.skip||0}</span> / 失败 <span class="bad">${s.fail||0}</span></div>
+    </div>`).join('') || '<span class="muted">当天无记录</span>';
+  const pages = Math.max(1, Math.ceil(d.total/pageSize));
+  document.getElementById('pager').innerHTML = `共 ${d.total} 条，第 ${page}/${pages} 页 ` +
+    (page>1?`<button class="btn small" onclick="loadSends(${page-1})">上一页</button>`:'') +
+    (page<pages?`<button class="btn small" onclick="loadSends(${page+1})">下一页</button>`:'');
+}
+async function initAccounts(){
+  const d = await api('/api/status');
+  const sel = document.getElementById('f-account');
+  (d.accounts||[]).forEach(a=>{ const o=document.createElement('option'); o.value=a.id; o.textContent=accLabel(a); sel.appendChild(o); });
+}
+function exportCsv(){
+  const p = new URLSearchParams();
+  const date=document.getElementById('f-date').value, acc=document.getElementById('f-account').value, st=document.getElementById('f-status').value;
+  if(date) p.set('date', date);
+  if(acc && acc!=='0') p.set('account_id', acc);
+  if(st) p.set('status', st);
+  location.href = '/api/sends/export.csv?'+p.toString();
+}
+initAccounts();
+loadSends(1);
+</script>
+{% endblock %}

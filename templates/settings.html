@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}系统设置 - 续火花助手{% endblock %}
+{% block content %}
+<h1>系统设置</h1>
+<div id="msg" class="msg"></div>
+<form class="form wide" id="settings-form">
+  <h2>服务</h2>
+  <label>Web 端口（修改需重启生效）</label><input type="number" id="s-web_port" min="1" max="65535">
+  <label>全局调度开关</label><input type="checkbox" id="s-scheduler_enabled" value="1">
+  <label>自动检查间隔（分钟，启动即运行一轮，之后每 N 分钟自动运行）</label><input type="number" id="s-check_interval_min" min="1">
+  <label>全局消息模板（每行一条，发送时随机选一条）</label><textarea id="s-global_message_template" rows="4" placeholder="🔥&#10;来补个火花🔥&#10;今日火花+1"></textarea>
+
+  <h2>执行</h2>
+  <label>好友发送间隔最小（秒）</label><input type="number" id="s-friend_interval_min" min="0">
+  <label>好友发送间隔最大（秒）</label><input type="number" id="s-friend_interval_max" min="0">
+  <label>最大并发账号数</label><input type="number" id="s-max_concurrent_accounts" min="1">
+  <label>失败重试次数</label><input type="number" id="s-retry_times" min="0">
+  <label>好友列表滚动加载轮数</label><input type="number" id="s-load_more_rounds" min="1">
+  <label>运行使用无头浏览器</label><input type="checkbox" id="s-headless" value="1">
+  <label>当天已发则跳过（检测不到时仍会发送）</label><input type="checkbox" id="s-skip_if_sent_today" value="1">
+
+  <h2>SMTP 邮件报告（QQ 邮箱）</h2>
+  <label>SMTP 主机</label><input type="text" id="s-smtp_host">
+  <label>SMTP 端口</label><input type="number" id="s-smtp_port">
+  <label>SSL 加密</label><input type="checkbox" id="s-smtp_ssl" value="1">
+  <label>发件邮箱</label><input type="text" id="s-smtp_user">
+  <label>授权码（留空不修改）</label><input type="password" id="s-smtp_password" placeholder="QQ 邮箱授权码">
+  <label>发件人名称</label><input type="text" id="s-smtp_from_name">
+  <label>发送报告</label><input type="checkbox" id="s-report_enabled" value="1">
+  <label>收件人（多个用分号 ; 分隔）</label><input type="text" id="s-report_recipients">
+
+  <h2>浏览器（可选）</h2>
+  <label>自定义 User-Agent（留空默认）</label><input type="text" id="s-user_agent">
+  <label>代理（如 http://127.0.0.1:7890，留空不使用）</label><input type="text" id="s-proxy">
+
+  <div class="toolbar">
+    <button type="submit" class="btn primary">保存设置</button>
+    <button type="button" class="btn" onclick="testEmail()">发送测试邮件</button>
+  </div>
+</form>
+{% endblock %}
+{% block scripts %}
+<script>
+const CHECKBOX = ['scheduler_enabled','headless','skip_if_sent_today','smtp_ssl','report_enabled'];
+async function loadSettings(){
+  const d = await api('/api/settings');
+  if(!d.ok) return;
+  const s = d.settings;
+  Object.keys(s).forEach(k=>{
+    const el = document.getElementById('s-'+k);
+    if(!el) return;
+    if(CHECKBOX.includes(k)) el.checked = String(s[k]) === '1';
+    else el.value = s[k] == null ? '' : s[k];
+  });
+}
+document.getElementById('settings-form').addEventListener('submit', async (e)=>{
+  e.preventDefault();
+  const body = {};
+  document.querySelectorAll('#settings-form [id^="s-"]').forEach(el=>{
+    const k = el.id.slice(2);
+    if(CHECKBOX.includes(k)) body[k] = el.checked ? 1 : 0;
+    else if(el.type==='number') body[k] = el.value === '' ? null : parseInt(el.value,10);
+    else body[k] = el.value;
+  });
+  const d = await api('/api/settings', {method:'PUT', body: JSON.stringify(body)});
+  showMsg('msg', d.msg, d.ok);
+  if(d.ok) setTimeout(()=>loadSettings(), 600);
+});
+async function testEmail(){
+  const d = await api('/api/test-email', {method:'POST'});
+  showMsg('msg', d.msg, d.ok);
+}
+loadSettings();
+</script>
+{% endblock %}
