@@ -1,0 +1,154 @@
+{% extends "base.html" %}
+{% block title %}账号详情 - 续火花助手{% endblock %}
+{% block content %}
+<p><a href="/accounts">← 返回账号管理</a></p>
+<h1>
+  账号：{% if acc.douyin_name or acc.douyin_id %}{{ acc.douyin_name or '?' }}（{{ acc.douyin_id or '未识别' }}）{% else %}未登录{% endif %}
+  <span class="badge st-{{ acc.status }}">{{ acc.status }}</span> <span class="muted">{{ acc.status_msg or '' }}</span>
+</h1>
+
+<div class="toolbar">
+  <button class="btn primary" onclick="accLogin()">登录 / 重新登录</button>
+  <button class="btn" onclick="accLogout()">退出登录态</button>
+  <button class="btn" onclick="syncFriends()">同步好友 / 群聊</button>
+  <button class="btn primary" onclick="accRun()">立即执行该账号</button>
+  <span id="msg" class="msg-inline"></span>
+</div>
+
+<h2>账号设置（修改即时生效）</h2>
+<div class="form-inline" id="acc-form">
+  <label>参与调度</label><input type="checkbox" id="f-enabled" {{ 'checked' if acc.enabled else '' }}>
+  <label>每账号消息模板（每行一条，空=全局）</label><textarea id="f-tpl" rows="2" placeholder="🔥">{{ acc.message_template }}</textarea>
+</div>
+
+<h2>服务时间（到期自动停止，修改即时生效）</h2>
+<div class="form-inline" id="svc-form">
+  <label>启用自动停止</label><input type="checkbox" id="f-svc-en" {{ 'checked' if acc.service_enabled else '' }}>
+  <label>到期时间</label><input type="date" id="f-svc-stop" value="{{ acc.service_stop }}">
+  <span class="muted">
+    开始 {{ acc.service_start or '-' }} · 剩余 {{ svc_left if svc_left is not none else '不限' }} 天 · 累计 {{ acc.streak_days }} 天
+    {% if svc_left is not none and svc_left <= 0 %}<span class="badge danger">已到期</span>{% endif %}
+  </span>
+</div>
+<div class="form-inline">
+  <label>添加天数</label><input type="number" id="f-renew-days" min="1" value="30" style="width:80px">
+  <span class="muted">修改后即时续期，到期时间自动更新（已过期则从今天起算）</span>
+</div>
+<div class="form-inline">
+  <label>推送邮箱（该账号每轮运行完成后单独推送报告；留空则不推送该账号）</label><input type="email" id="f-email" value="{{ acc.email }}" placeholder="xxx@qq.com" style="width:220px">
+</div>
+
+<h2>好友 / 群聊 <span class="muted">（勾选"启用"=参与续火花；"发送"先检查当天是否已发，"直接发送"跳过检查强制发送）</span></h2>
+<div class="toolbar">
+  <button class="btn small" onclick="batchFriends('enable')">批量启用所选</button>
+  <button class="btn small" onclick="batchFriends('disable')">批量禁用所选</button>
+  <button class="btn small" onclick="batchFriends('send')">批量发送所选</button>
+  <button class="btn small primary" onclick="batchFriends('force')">批量直接发送所选</button>
+  <button class="btn small" onclick="selAll()">全选</button>
+  <button class="btn small" onclick="selNone()">全不选</button>
+</div>
+<table class="table">
+  <thead><tr>
+    <th><input type="checkbox" id="f-sel-all" title="全选/全不选"></th>
+    <th>启用</th><th>昵称</th><th>类型</th><th>最近消息</th><th>最近发送日期</th><th>操作</th>
+  </tr></thead>
+  <tbody>
+  {% for f in friends %}
+    <tr>
+      <td><input type="checkbox" class="f-sel" data-fid="{{ f.id }}"></td>
+      <td><input type="checkbox" class="f-enabled" data-fid="{{ f.id }}" {{ 'checked' if f.enabled else '' }}></td>
+      <td>{{ f.name }}{% if f.douyin_id %}<span class="muted">（{{ f.douyin_id }}）</span>{% endif %}</td>
+      <td><span class="badge {{ 'st-group' if f.type == 'group' else 'st-friend' }}">{{ f.type }}</span></td>
+      <td class="muted">{{ f.last_msg_at or '-' }}</td>
+      <td>{{ f.last_sent_date or '-' }}</td>
+      <td>
+        <button class="btn small" onclick="runFriend({{ f.id }})">发送</button>
+        <button class="btn small primary" onclick="forceRunFriend({{ f.id }})">直接发送</button>
+        <button class="btn small danger" onclick="delFriend({{ f.id }})">删除</button>
+      </td>
+    </tr>
+  {% else %}
+    <tr><td colspan="7" class="muted">还没有好友，先点击"同步好友 / 群聊"（需先登录该账号）</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}
+{% block scripts %}
+<script>
+async function accLogin(){
+  const d=await api('/api/accounts/{{ acc.id }}/login',{method:'POST'});
+  showMsg('msg', d.msg, d.ok);
+  if(d.ok){ showMsg('msg', '已弹出登录窗口，请在窗口中完成登录（可刷新页面查看状态）'); }
+}
+// 添加账号后自动开始登录：/account/{id}?login=1
+if(new URLSearchParams(location.search).get('login')==='1'){
+  setTimeout(()=>accLogin(), 300);
+}
+async function accLogout(){ if(!confirm('清除该账号登录态？')) return; const d=await api('/api/accounts/{{ acc.id }}/logout',{method:'POST'}); showMsg('msg', d.msg||'ok', d.ok); setTimeout(()=>location.reload(),600); }
+async function syncFriends(){ const d=await api('/api/accounts/{{ acc.id }}/sync-friends',{method:'POST'}); showMsg('msg', d.msg, d.ok); }
+async function accRun(){ const d=await api('/api/accounts/{{ acc.id }}/run',{method:'POST'}); showMsg('msg', d.msg, d.ok); }
+async function saveEmail(){
+  const d=await api('/api/accounts/{{ acc.id }}', {method:'PATCH', body: JSON.stringify({
+    email: document.getElementById('f-email').value.trim()
+  })});
+  showMsg('msg', '推送邮箱已保存', d.ok);
+}
+// 修改即时生效（无保存按钮）：参与调度 / 消息模板 / 服务开关 / 到期时间 / 添加天数 / 推送邮箱
+document.getElementById('f-enabled').addEventListener('change', async (e)=>{
+  await api('/api/accounts/{{ acc.id }}', {method:'PATCH', body: JSON.stringify({enabled: e.target.checked?1:0})});
+  showMsg('msg', '参与调度已保存', true);
+});
+document.getElementById('f-tpl').addEventListener('change', async (e)=>{
+  await api('/api/accounts/{{ acc.id }}', {method:'PATCH', body: JSON.stringify({message_template: e.target.value})});
+  showMsg('msg', '消息模板已保存', true);
+});
+document.getElementById('f-svc-en').addEventListener('change', async (e)=>{
+  await api('/api/accounts/{{ acc.id }}', {method:'PATCH', body: JSON.stringify({service_enabled: e.target.checked?1:0})});
+  showMsg('msg', '自动停止已保存', true);
+  setTimeout(()=>location.reload(), 600);
+});
+document.getElementById('f-svc-stop').addEventListener('change', async (e)=>{
+  const stop = e.target.value;
+  if(!stop) return;
+  await api('/api/accounts/{{ acc.id }}', {method:'PATCH', body: JSON.stringify({service_enabled:1, service_stop: stop})});
+  showMsg('msg', '到期时间已更新', true);
+  setTimeout(()=>location.reload(), 600);
+});
+document.getElementById('f-renew-days').addEventListener('change', async (e)=>{
+  const days=parseInt(e.target.value,10)||1;
+  const d=await api('/api/accounts/{{ acc.id }}/renew',{method:'POST', body: JSON.stringify({days})});
+  showMsg('msg', d.msg||'已续', d.ok);
+  if(d.ok) setTimeout(()=>location.reload(), 800);
+});
+document.getElementById('f-email').addEventListener('change', async (e)=>{
+  await api('/api/accounts/{{ acc.id }}', {method:'PATCH', body: JSON.stringify({email: e.target.value.trim()})});
+  showMsg('msg', '推送邮箱已保存', true);
+});
+document.querySelectorAll('.f-enabled').forEach(cb=>{
+  cb.addEventListener('change', async ()=>{
+    await api('/api/friends/'+cb.dataset.fid, {method:'PATCH', body: JSON.stringify({enabled: cb.checked?1:0})});
+  });
+});
+const selAllEl=document.getElementById('f-sel-all');
+if(selAllEl){
+  selAllEl.addEventListener('change', ()=>{
+    document.querySelectorAll('.f-sel').forEach(cb=>{ cb.checked=selAllEl.checked; });
+  });
+}
+function selIds(){
+  return [...document.querySelectorAll('.f-sel:checked')].map(cb=>parseInt(cb.dataset.fid,10));
+}
+function selAll(){ document.querySelectorAll('.f-sel').forEach(cb=>{ cb.checked=true; }); }
+function selNone(){ document.querySelectorAll('.f-sel').forEach(cb=>{ cb.checked=false; }); }
+async function batchFriends(action){
+  const ids=selIds();
+  if(!ids.length) return showMsg('msg', '请先勾选好友（最左列）', false);
+  const d=await api('/api/accounts/{{ acc.id }}/friends/batch', {method:'POST', body: JSON.stringify({action, ids})});
+  showMsg('msg', d.msg||'ok', d.ok);
+  if(d.ok && (action==='enable'||action==='disable')) setTimeout(()=>location.reload(), 800);
+}
+async function runFriend(fid){ const d=await api('/api/accounts/{{ acc.id }}/run-friend/'+fid,{method:'POST'}); showMsg('msg', d.msg, d.ok); }
+async function forceRunFriend(fid){ const d=await api('/api/accounts/{{ acc.id }}/run-friend/'+fid+'?force=1',{method:'POST'}); showMsg('msg', d.msg, d.ok); }
+async function delFriend(fid){ if(!confirm('删除该好友？')) return; await api('/api/friends/'+fid, {method:'DELETE'}); location.reload(); }
+</script>
+{% endblock %}
