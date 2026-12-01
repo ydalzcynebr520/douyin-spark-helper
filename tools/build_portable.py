@@ -23,7 +23,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 APP_DIRS = ("app", "templates", "static")
-APP_FILES = ("main.py", "requirements.txt", "README.md", "LICENSE", "SECURITY.md")
+APP_FILES = ("main.py", "requirements.txt", "README.md", "CHANGELOG.md", "CONTRIBUTING.md", "LICENSE", "SECURITY.md")
 
 
 def _ignore_runtime(_dir, names):
