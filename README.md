@@ -14,7 +14,7 @@
 
 如果你不想折腾 Python 和依赖：
 
-1. 打开 [Releases](https://github.com/ydalzcynebr520/douyin-spark-helper/releases)，下载 `续火花助手-便携版.zip`。
+1. 打开 [Releases](https://github.com/ydalzcynebr520/douyin-spark-helper/releases)，下载 `douyin-spark-helper-v1.0.0-portable.zip`。
 2. 解压到任意文件夹（路径尽量不要含特殊符号）。
 3. 双击 `启动.bat`，浏览器会自动打开 `http://127.0.0.1:8010`。
 4. 首次使用创建管理员账号 → 添加抖音账号 → 在弹出的 Edge 窗口里扫码/验证码登录。
@@ -61,7 +61,7 @@
 
 ### 方式一：便携版（推荐给普通用户）⭐
 
-1. 下载并解压 `续火花助手-便携版.zip`。
+1. 下载并解压 `douyin-spark-helper-v1.0.0-portable.zip`。
 2. 双击 `启动.bat`。
 3. 浏览器打开 `http://127.0.0.1:8010`。
 4. 首次进入先创建管理员账号。
